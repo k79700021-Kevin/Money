@@ -1,0 +1,1041 @@
+<!DOCTYPE html>
+
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>克制账本</title>
+
+  <!-- ===== PWA / Safari 桌面图标 ===== -->
+
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="克制账本" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#10131a" id="themeColor" />
+
+  <!-- SVG 图标内嵌（不依赖外部文件） -->
+
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%234f7cff'/%3E%3Ctext x='90' y='118' font-size='90' text-anchor='middle' fill='white'%3E💰%3C/text%3E%3C/svg%3E" />
+
+  <style>
+    :root {
+      --bg: #f6f7fb;
+      --panel: rgba(255,255,255,.86);
+      --panel-solid: #ffffff;
+      --text: #1f2430;
+      --muted: #737b8c;
+      --line: #e8ebf2;
+      --primary: #4f7cff;
+      --primary-dark: #315edf;
+      --success: #18a058;
+      --danger: #e5484d;
+      --warning: #f59f00;
+      --purple: #7c3aed;
+      --shadow: 0 20px 60px rgba(24,35,80,.10);
+      --radius: 20px;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    [data-theme="dark"] {
+      --bg: #10131a;
+      --panel: rgba(25,29,40,.82);
+      --panel-solid: #181c27;
+      --text: #ecf0f8;
+      --muted: #a6adbd;
+      --line: #2b3244;
+      --primary: #7ca0ff;
+      --primary-dark: #5f85ef;
+      --success: #39d98a;
+      --danger: #ff6b6f;
+      --warning: #ffc247;
+      --purple: #a78bfa;
+      --shadow: 0 20px 60px rgba(0,0,0,.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background:
+        radial-gradient(circle at 15% 5%, rgba(79,124,255,.22), transparent 34%),
+        radial-gradient(circle at 85% 20%, rgba(124,58,237,.18), transparent 30%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      /* 全屏 PWA 适配 */
+      padding-top: var(--safe-top);
+      padding-bottom: var(--safe-bottom);
+    }
+    button, input, select, textarea { font: inherit; }
+    button { cursor: pointer; }
+
+    /* ===== 布局 ===== */
+    .app { max-width: 1280px; margin: 0 auto; padding: 22px; }
+
+    /* Hero：手机上折叠，只显示关键信息 */
+    .hero {
+      display: grid;
+      grid-template-columns: 1.5fr .8fr;
+      gap: 18px;
+      align-items: stretch;
+      margin-bottom: 18px;
+    }
+    .glass {
+      background: var(--panel);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255,255,255,.25);
+      box-shadow: var(--shadow);
+      border-radius: var(--radius);
+    }
+    .hero-main { padding: 20px 24px; position: relative; overflow: hidden; }
+    .hero-main::after {
+      content: ""; position: absolute; inset: auto -70px -100px auto;
+      width: 260px; height: 260px; border-radius: 999px;
+      background: linear-gradient(135deg, rgba(79,124,255,.28), rgba(124,58,237,.22));
+    }
+    .kicker { color: var(--primary); font-weight: 800; letter-spacing: .08em; font-size: 12px; }
+    /* 手机上 h1 缩小 */
+    h1 { margin: 6px 0; font-size: clamp(24px, 5vw, 52px); line-height: 1.05; }
+    .subtitle { color: var(--muted); line-height: 1.75; max-width: 780px; margin: 0; font-size: 14px; }
+    .hero-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; position: relative; z-index: 1; }
+    .btn {
+      border: 0; padding: 11px 15px; border-radius: 14px;
+      color: white; background: var(--primary); font-weight: 700;
+      box-shadow: 0 12px 24px rgba(79,124,255,.25);
+      transition: .18s transform, .18s filter, .18s background;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+    .btn:hover { transform: translateY(-1px); filter: brightness(1.03); }
+    .btn:active { transform: scale(.97); }
+    .btn.secondary { background: var(--panel-solid); color: var(--text); border: 1px solid var(--line); box-shadow: none; }
+    .btn.danger { background: var(--danger); box-shadow: 0 12px 24px rgba(229,72,77,.18); }
+    .btn.success { background: var(--success); box-shadow: 0 12px 24px rgba(24,160,88,.18); }
+    .btn.warning { background: var(--warning); box-shadow: 0 12px 24px rgba(245,159,0,.18); }
+    .hero-side { padding: 18px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; }
+    .quote { font-size: 16px; line-height: 1.65; font-weight: 750; }
+    .quote small { display: block; margin-top: 10px; color: var(--muted); font-weight: 500; }
+
+    /* ===== 导航 Tab ===== */
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0 18px; position: sticky; top: 8px; z-index: 10; padding: 8px; }
+    .tab {
+      border: 1px solid var(--line); background: var(--panel-solid); color: var(--muted);
+      border-radius: 999px; padding: 10px 14px; font-weight: 700;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+    .tab.active { color: white; background: var(--primary); border-color: var(--primary); }
+
+    /* ===== Grid ===== */
+    .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 18px; }
+    .card { padding: 20px; }
+    .span-3 { grid-column: span 3; }
+    .span-4 { grid-column: span 4; }
+    .span-5 { grid-column: span 5; }
+    .span-6 { grid-column: span 6; }
+    .span-7 { grid-column: span 7; }
+    .span-8 { grid-column: span 8; }
+    .span-12 { grid-column: span 12; }
+    .section { display: none; }
+    .section.active { display: block; }
+
+    /* ===== 统计卡片 ===== */
+    .stat { min-height: 132px; display: flex; flex-direction: column; justify-content: space-between; }
+    .stat-label { color: var(--muted); font-size: 14px; font-weight: 700; display:flex; align-items:center; gap:6px; }
+    .stat-value { font-size: 34px; font-weight: 900; letter-spacing: -.04em; margin-top: 8px; }
+    .stat-foot { color: var(--muted); font-size: 13px; line-height: 1.5; }
+    .positive { color: var(--success); } .negative { color: var(--danger); } .warn { color: var(--warning); }
+
+    /* ===== 表单 ===== */
+    .form-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 12px; }
+    .field { display: flex; flex-direction: column; gap: 7px; grid-column: span 6; }
+    .field.full { grid-column: span 12; }
+    .field.third { grid-column: span 4; }
+    label { color: var(--muted); font-size: 13px; font-weight: 750; }
+    input, select, textarea {
+      width: 100%; border: 1px solid var(--line); background: var(--panel-solid); color: var(--text);
+      border-radius: 14px; padding: 12px 13px; outline: none;
+      transition: border .15s, box-shadow .15s;
+      /* iOS 防缩放 */
+      font-size: 16px;
+    }
+    textarea { resize: vertical; min-height: 86px; }
+    input:focus, select:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 4px rgba(79,124,255,.12); }
+
+    /* ===== 通用组件 ===== */
+    .title-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+    h2 { margin: 0; font-size: 22px; letter-spacing: -.02em; }
+    h3 { margin: 0 0 10px; font-size: 17px; }
+    .muted { color: var(--muted); }
+    .pill { padding: 5px 9px; border-radius: 999px; background: rgba(79,124,255,.12); color: var(--primary); font-weight: 800; font-size: 12px; }
+    .list { display: flex; flex-direction: column; gap: 10px; }
+    .item {
+      background: var(--panel-solid); border: 1px solid var(--line); border-radius: 16px;
+      padding: 13px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .item-main { min-width: 0; }
+    .item-title { font-weight: 850; margin-bottom: 5px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    .item-meta { color: var(--muted); font-size: 13px; line-height: 1.45; }
+    .item-amount { font-size: 18px; font-weight: 900; white-space: nowrap; }
+    .item-actions { display:flex; align-items:center; gap:6px; }
+    .icon-btn { border: 1px solid var(--line); background: var(--panel-solid); color: var(--muted); border-radius: 11px; padding: 8px 9px; -webkit-tap-highlight-color: transparent; }
+    .empty {
+      border: 1px dashed var(--line); border-radius: 18px; padding: 24px; color: var(--muted); text-align: center;
+      background: rgba(255,255,255,.3);
+    }
+    .progress { height: 10px; border-radius: 999px; background: rgba(128,128,128,.15); overflow: hidden; margin-top: 8px; }
+    .bar { height: 100%; background: var(--primary); border-radius: inherit; transition: width .2s; }
+    .bar.danger { background: var(--danger); }
+    .bar.warn { background: var(--warning); }
+    .chart-wrap { height: 310px; position: relative; }
+    canvas { width: 100%; height: 100%; display:block; }
+    .budget-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; margin: 12px 0; }
+    .budget-row strong { font-size: 15px; }
+    .budget-row span { color: var(--muted); font-size: 13px; }
+    .desire-score { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+    .score-btn { padding: 10px 6px; border-radius: 14px; border: 1px solid var(--line); background: var(--panel-solid); color: var(--text); font-weight: 800; }
+    .score-btn.active { background: var(--primary); color: white; border-color: var(--primary); }
+    .checklist { display:grid; gap:8px; margin-top:8px; }
+    .checkline { display:flex; gap:10px; align-items:flex-start; padding: 10px; background: var(--panel-solid); border:1px solid var(--line); border-radius: 14px; }
+    .checkline input { width:auto; margin-top: 3px; }
+
+    /* ===== Toast ===== */
+    .toast {
+      position: fixed; left: 50%; bottom: calc(24px + var(--safe-bottom)); transform: translateX(-50%) translateY(20px);
+      background: #111827; color: white; padding: 12px 16px; border-radius: 999px;
+      opacity: 0; pointer-events: none; transition: .25s; z-index: 9999;
+      box-shadow: 0 14px 40px rgba(0,0,0,.25); white-space: nowrap;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* ===== 自定义 Modal（替代 confirm/alert）===== */
+    .modal-backdrop { display:none; position:fixed; inset:0; background: rgba(0,0,0,.45); z-index:100; padding: 20px; }
+    .modal-backdrop.show { display:grid; place-items:center; }
+    .modal { max-width: 620px; width: 100%; max-height: 90vh; overflow:auto; background: var(--panel-solid); border-radius: 24px; padding: 22px; box-shadow: var(--shadow); }
+    /* Confirm 对话框 */
+    .confirm-modal { max-width: 360px; width: 100%; background: var(--panel-solid); border-radius: 24px; padding: 24px; box-shadow: var(--shadow); }
+    .confirm-modal h3 { margin: 0 0 10px; font-size: 18px; }
+    .confirm-modal p { color: var(--muted); margin: 0 0 20px; font-size: 14px; line-height: 1.6; }
+    .confirm-actions { display: flex; gap: 10px; justify-content: flex-end; }
+
+    .danger-zone { border: 1px solid rgba(229,72,77,.25); background: rgba(229,72,77,.08); }
+    .insight-box { border-left: 5px solid var(--primary); padding: 12px 14px; background: rgba(79,124,255,.10); border-radius: 14px; line-height: 1.7; }
+    .calendar { display:grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+    .day { min-height: 70px; padding: 8px; border:1px solid var(--line); border-radius: 14px; background: var(--panel-solid); font-size: 12px; display:flex; flex-direction:column; justify-content:space-between; }
+    .day.today { outline: 3px solid rgba(79,124,255,.22); border-color: var(--primary); }
+    .day .money { font-weight:900; font-size: 13px; }
+    .tag { border-radius:999px; padding:3px 7px; background:rgba(128,128,128,.12); color:var(--muted); font-size:12px; font-weight:700; }
+    .footer-note { text-align:center; color:var(--muted); padding: 28px 0 14px; font-size: 13px; }
+
+    /* ===== 响应式 ===== */
+    @media (max-width: 980px) {
+      .hero { grid-template-columns: 1fr; }
+      /* 手机上隐藏 hero-side，减少占屏 */
+      .hero-side { display: none; }
+      .span-3, .span-4, .span-5, .span-6, .span-7, .span-8 { grid-column: span 12; }
+      .field, .field.third { grid-column: span 12; }
+      .tabs { position: static; }
+    }
+    @media (max-width: 580px) {
+      .app { padding: 12px; }
+      .hero-main, .hero-side, .card { padding: 14px 16px; }
+      /* 手机 hero 更紧凑 */
+      h1 { font-size: 26px; }
+      .subtitle { display: none; }
+      .hero-actions { gap: 8px; }
+      .hero-actions .btn { padding: 9px 12px; font-size: 14px; }
+      .stat-value { font-size: 28px; }
+      .item { align-items:flex-start; flex-direction:column; }
+      .item-actions { width:100%; justify-content:flex-end; }
+      .calendar { gap: 5px; }
+      .day { min-height: 58px; padding: 6px; }
+    }
+  </style>
+
+</head>
+<body>
+  <div class="app">
+    <section class="hero">
+      <div class="hero-main glass">
+        <div class="kicker">PERSONAL MONEY CONTROL</div>
+        <h1>克制账本</h1>
+        <p class="subtitle">不是单纯记录"我花了多少钱"，而是追问：这笔钱是否真的让生活变好？把冲动消费拦下来，把必要支出看清楚，把物欲关进笼子里。</p>
+        <div class="hero-actions">
+          <button class="btn" onclick="switchTab('add')">+ 记一笔</button>
+          <button class="btn secondary" onclick="switchTab('desire')">欲望冷静区</button>
+          <button class="btn secondary" onclick="exportJSON()">导出备份</button>
+          <button class="btn secondary" onclick="toggleTheme()" id="themeBtn">切换深色</button>
+        </div>
+      </div>
+      <div class="hero-side glass">
+        <div>
+          <div class="pill">今日提醒</div>
+          <div class="quote" id="dailyQuote">钱不是不能花，而是要替你真正想要的人生服务。<small>记录越诚实，自控越容易。</small></div>
+        </div>
+        <div class="insight-box" id="quickInsight">正在读取你的消费状态……</div>
+      </div>
+    </section>
+
+```
+<nav class="tabs glass" aria-label="页面导航">
+  <button class="tab active" data-tab="dashboard" onclick="switchTab('dashboard')">总览</button>
+  <button class="tab" data-tab="add" onclick="switchTab('add')">记账</button>
+  <button class="tab" data-tab="records" onclick="switchTab('records')">流水</button>
+  <button class="tab" data-tab="budget" onclick="switchTab('budget')">预算</button>
+  <button class="tab" data-tab="desire" onclick="switchTab('desire')">欲望冷静</button>
+  <button class="tab" data-tab="review" onclick="switchTab('review')">复盘</button>
+  <button class="tab" data-tab="settings" onclick="switchTab('settings')">数据</button>
+</nav>
+
+<main>
+  <section id="dashboard" class="section active">
+    <div class="grid">
+      <div class="card glass span-3 stat">
+        <div><div class="stat-label">本月支出</div><div class="stat-value negative" id="monthExpense">¥0</div></div>
+        <div class="stat-foot" id="monthExpenseFoot">本月还没有支出记录。</div>
+      </div>
+      <div class="card glass span-3 stat">
+        <div><div class="stat-label">本月收入</div><div class="stat-value positive" id="monthIncome">¥0</div></div>
+        <div class="stat-foot">工资、奖金、生活费、兼职等。</div>
+      </div>
+      <div class="card glass span-3 stat">
+        <div><div class="stat-label">预算剩余</div><div class="stat-value" id="budgetLeft">¥0</div></div>
+        <div class="stat-foot" id="budgetLeftFoot">先到预算页设置月预算。</div>
+      </div>
+      <div class="card glass span-3 stat">
+        <div><div class="stat-label">冲动消费占比</div><div class="stat-value warn" id="impulseRate">0%</div></div>
+        <div class="stat-foot">标记为"冲动/可延后"的支出占比。</div>
+      </div>
+      <div class="card glass span-8">
+        <div class="title-row"><h2>月度支出趋势</h2><span class="pill" id="chartMonthLabel"></span></div>
+        <div class="chart-wrap"><canvas id="dailyChart"></canvas></div>
+      </div>
+      <div class="card glass span-4">
+        <div class="title-row"><h2>类别结构</h2><span class="pill">本月</span></div>
+        <div class="chart-wrap"><canvas id="categoryChart"></canvas></div>
+      </div>
+      <div class="card glass span-6">
+        <div class="title-row"><h2>最近流水</h2><button class="btn secondary" onclick="switchTab('records')">查看全部</button></div>
+        <div id="recentList" class="list"></div>
+      </div>
+      <div class="card glass span-6">
+        <div class="title-row"><h2>省钱成就</h2><span class="pill">克制反馈</span></div>
+        <div id="achievements" class="list"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="add" class="section">
+    <div class="grid">
+      <div class="card glass span-7">
+        <div class="title-row"><h2>记一笔收支</h2><span class="pill">数据保存在本机浏览器</span></div>
+        <div id="txForm" class="form-grid">
+          <input type="hidden" id="editId" />
+          <div class="field third">
+            <label>类型</label>
+            <select id="type"><option value="expense">支出</option><option value="income">收入</option></select>
+          </div>
+          <div class="field third">
+            <label>金额</label>
+            <input id="amount" type="number" min="0" step="0.01" placeholder="例如 25.80" inputmode="decimal" />
+          </div>
+          <div class="field third">
+            <label>日期</label>
+            <input id="date" type="date" />
+          </div>
+          <div class="field third">
+            <label>类别</label>
+            <select id="category"></select>
+          </div>
+          <div class="field third">
+            <label>支付方式</label>
+            <select id="method"><option>微信</option><option>支付宝</option><option>银行卡</option><option>现金</option><option>校园卡</option><option>其他</option></select>
+          </div>
+          <div class="field third">
+            <label>必要程度</label>
+            <select id="necessity"><option value="necessary">必要</option><option value="useful">有用但可控</option><option value="impulse">冲动/可延后</option><option value="waste">后悔/浪费</option></select>
+          </div>
+          <div class="field full">
+            <label>备注</label>
+            <textarea id="note" placeholder="例如：晚饭；想买奶茶但其实不饿；为了学习买书……"></textarea>
+          </div>
+          <div class="field third">
+            <label>心情</label>
+            <select id="mood"><option>平静</option><option>开心</option><option>压力大</option><option>无聊</option><option>焦虑</option><option>社交</option><option>奖励自己</option></select>
+          </div>
+          <div class="field third">
+            <label>是否影响长期目标</label>
+            <select id="goalImpact"><option value="neutral">一般</option><option value="good">值得</option><option value="bad">拖后腿</option></select>
+          </div>
+          <div class="field third">
+            <label>消费前是否停顿过</label>
+            <select id="pause"><option value="yes">停顿想过</option><option value="no">没想直接买</option></select>
+          </div>
+          <div class="field full">
+            <button class="btn" type="button" id="submitBtn" onclick="saveTransaction()">保存这笔记录</button>
+          </div>
+        </div>
+      </div>
+      <div class="card glass span-5">
+        <div class="title-row"><h2>花钱前 20 秒拷问</h2><span class="pill">欲望刹车</span></div>
+        <div class="checklist">
+          <label class="checkline"><input type="checkbox" /> 我是真的需要，还是只是被广告、情绪、攀比推着走？</label>
+          <label class="checkline"><input type="checkbox" /> 这笔钱如果不花，能不能更接近我的长期目标？</label>
+          <label class="checkline"><input type="checkbox" /> 这个东西 7 天后我还会想买吗？</label>
+          <label class="checkline"><input type="checkbox" /> 有没有更便宜、已有物替代、二手、借用、延后购买的方案？</label>
+          <label class="checkline"><input type="checkbox" /> 买完之后，我会更自由，还是更空虚？</label>
+        </div>
+        <p class="muted" style="line-height:1.7">规则建议：非必要消费超过你设定的"冷静阈值"，先放到欲望冷静区，至少隔 24～72 小时再决定。</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="records" class="section">
+    <div class="grid">
+      <div class="card glass span-12">
+        <div class="title-row"><h2>流水记录</h2><div><button class="btn secondary" onclick="exportCSV()">导出 CSV</button></div></div>
+        <div class="form-grid" style="margin-bottom:14px">
+          <div class="field third"><label>月份</label><input id="filterMonth" type="month" onchange="renderAll()" /></div>
+          <div class="field third"><label>类型</label><select id="filterType" onchange="renderAll()"><option value="all">全部</option><option value="expense">支出</option><option value="income">收入</option></select></div>
+          <div class="field third"><label>关键词</label><input id="filterText" placeholder="搜类别/备注/心情" oninput="renderAll()" /></div>
+        </div>
+        <div id="recordList" class="list"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="budget" class="section">
+    <div class="grid">
+      <div class="card glass span-5">
+        <div class="title-row"><h2>设置预算</h2><span class="pill">月度</span></div>
+        <div id="budgetForm" class="form-grid">
+          <div class="field full"><label>本月总支出预算</label><input id="monthlyBudget" type="number" min="0" step="1" placeholder="例如 2000" inputmode="numeric" /></div>
+          <div class="field full"><label>非必要消费冷静阈值</label><input id="cooldownAmount" type="number" min="0" step="1" placeholder="例如 100，超过就先进冷静区" inputmode="numeric" /></div>
+          <div class="field full"><button class="btn" type="button" onclick="saveBudget()">保存预算设置</button></div>
+        </div>
+        <p class="muted" style="line-height:1.7">你可以不追求极端省钱。真正的目标是：必要支出有底气，冲动支出有阻力，长期目标有积累。</p>
+      </div>
+      <div class="card glass span-7">
+        <div class="title-row"><h2>类别预算与进度</h2><button class="btn secondary" onclick="confirmAction('确定重置所有类别预算吗？', resetCategoryBudgets)">重置类别预算</button></div>
+        <div id="categoryBudgetEditor" class="list"></div>
+      </div>
+      <div class="card glass span-12">
+        <div class="title-row"><h2>本月每日花费日历</h2><span class="pill" id="calendarTitle"></span></div>
+        <div id="calendar" class="calendar"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="desire" class="section">
+    <div class="grid">
+      <div class="card glass span-5">
+        <div class="title-row"><h2>加入欲望冷静区</h2><span class="pill">先别买</span></div>
+        <div id="desireForm" class="form-grid">
+          <input type="hidden" id="desireEditId" />
+          <div class="field full"><label>想买什么</label><input id="desireName" placeholder="例如：新耳机 / 皮肤 / 外卖 / 衣服" /></div>
+          <div class="field third"><label>预计价格</label><input id="desirePrice" type="number" min="0" step="0.01" inputmode="decimal" /></div>
+          <div class="field third"><label>冷静天数</label><input id="desireDays" type="number" min="1" step="1" value="3" inputmode="numeric" /></div>
+          <div class="field third"><label>类别</label><select id="desireCategory"></select></div>
+          <div class="field full"><label>为什么想买</label><textarea id="desireReason" placeholder="越诚实越有效：是真的需要？被种草？压力大？想奖励自己？"></textarea></div>
+          <div class="field full"><label>欲望强度：<span id="desireScoreText">3</span>/5</label><div class="desire-score" id="desireScoreButtons"></div></div>
+          <div class="field full"><button class="btn warning" type="button" onclick="saveDesire()">放进冷静区</button></div>
+        </div>
+      </div>
+      <div class="card glass span-7">
+        <div class="title-row"><h2>冷静清单</h2><span class="pill" id="desireCount">0 个念头</span></div>
+        <div id="desireList" class="list"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="review" class="section">
+    <div class="grid">
+      <div class="card glass span-6">
+        <div class="title-row"><h2>消费复盘</h2><span class="pill">本月</span></div>
+        <div id="reviewText" class="insight-box"></div>
+      </div>
+      <div class="card glass span-6">
+        <div class="title-row"><h2>本周克制任务</h2><span class="pill">可执行</span></div>
+        <div class="list" id="missions"></div>
+      </div>
+      <div class="card glass span-12">
+        <div class="title-row"><h2>写给自己的复盘笔记</h2><span class="pill">存在本地</span></div>
+        <textarea id="reviewNote" placeholder="例如：这周最不该花的一笔是什么？下周我最想守住哪条规则？" oninput="saveReviewNote()"></textarea>
+      </div>
+    </div>
+  </section>
+
+  <section id="settings" class="section">
+    <div class="grid">
+      <div class="card glass span-6">
+        <div class="title-row"><h2>导出 / 导入数据</h2><span class="pill">备份</span></div>
+        <p class="muted" style="line-height:1.7">这个网页没有账号系统，所有数据默认保存在当前浏览器。换设备、清浏览器数据之前，一定要导出 JSON 备份。</p>
+        <div class="hero-actions">
+          <button class="btn" onclick="exportJSON()">导出 JSON 备份</button>
+          <button class="btn secondary" onclick="exportCSV()">导出 CSV 流水</button>
+          <label class="btn secondary" style="display:inline-block">导入 JSON <input type="file" accept="application/json" onchange="importJSON(event)" style="display:none" /></label>
+        </div>
+      </div>
+      <div class="card glass span-6 danger-zone">
+        <div class="title-row"><h2>危险区</h2><span class="pill">谨慎</span></div>
+        <p class="muted" style="line-height:1.7">清空后无法恢复，除非你已经导出备份。</p>
+        <button class="btn danger" onclick="confirmAction('确定清空所有记账、预算和冷静清单吗？此操作无法撤销。', clearAllData)">清空全部数据</button>
+      </div>
+      <div class="card glass span-12">
+        <div class="title-row"><h2>使用建议</h2><span class="pill">让它真的管用</span></div>
+        <div class="list">
+          <div class="item"><div class="item-main"><div class="item-title">1. 不要只记金额，也要记"情绪"</div><div class="item-meta">很多乱花钱不是因为需要，而是压力、无聊、奖励自己、社交焦虑。情绪才是物欲的开关。</div></div></div>
+          <div class="item"><div class="item-main"><div class="item-title">2. 非必要消费先放冷静区</div><div class="item-meta">你不是不能买，而是要给未来的自己一个投票权。过几天还想买，再考虑。</div></div></div>
+          <div class="item"><div class="item-main"><div class="item-title">3. 每周只抓一个坏习惯</div><div class="item-meta">比如外卖、奶茶、游戏充值、衣服、电子产品。抓太多会崩，抓一个才会赢。</div></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+<div class="footer-note">克制账本 v2 · PWA版 · 你的钱应该服务你，而不是支配你。</div>
+```
+
+  </div>
+
+  <div id="toast" class="toast"></div>
+  <div id="modal" class="modal-backdrop" onclick="closeModal(event)"><div class="modal" id="modalContent"></div></div>
+  <!-- 自定义 Confirm Modal，替代系统 confirm() -->
+  <div id="confirmBackdrop" class="modal-backdrop" onclick="closeConfirm(event)">
+    <div class="confirm-modal">
+      <h3>确认操作</h3>
+      <p id="confirmMsg"></p>
+      <div class="confirm-actions">
+        <button class="btn secondary" onclick="closeConfirm()">取消</button>
+        <button class="btn danger" id="confirmOkBtn">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'self_control_budget_v1';
+    const DEFAULT_CATEGORIES = ['餐饮','零食饮料','交通','学习','数码','服饰','娱乐游戏','社交','日用','医疗','住房','其他'];
+    const INCOME_CATEGORIES = ['工资','生活费','兼职','奖金','投资','报销','其他收入'];
+    const quotes = [
+      ['钱不是不能花，而是要替你真正想要的人生服务。','记录越诚实，自控越容易。'],
+      ['你每次忍住的冲动，都在给未来的自己充值。','真正的自由不是想买就买，而是不被欲望拖着走。'],
+      ['预算不是枷锁，是帮你把钱留给更重要的东西。','克制不是寒酸，是选择权。'],
+      ['很多消费不是需求，而是情绪在找出口。','先安顿情绪，再决定花钱。'],
+      ['今天少买一个没必要的东西，明天多一点选择人生的底气。','小钱也有方向。']
+    ];
+
+    let state = loadState();
+    let desireScore = 3;
+
+    /* ===== 工具函数 ===== */
+    function todayISO() { return new Date().toISOString().slice(0,10); }
+    function monthISO(d = new Date()) { return d.toISOString().slice(0,7); }
+    function yuan(n) { return '¥' + Number(n || 0).toLocaleString('zh-CN', {minimumFractionDigits:0, maximumFractionDigits:2}); }
+    function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
+    function clamp(n, min, max) { return Math.max(min, Math.min(max, n)); }
+
+    /* ===== localStorage（防 iOS 私人模式崩溃）===== */
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch(e) {}
+      return {
+        transactions: [], desires: [],
+        settings: { monthlyBudget: 2000, cooldownAmount: 100, theme: 'light', categoryBudgets: {} },
+        reviewNote: ''
+      };
+    }
+    function saveState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+      catch(e) { toast('存储失败，可能处于私人浏览模式'); }
+    }
+
+    /* ===== Toast ===== */
+    function toast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg; t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 1800);
+    }
+
+    /* ===== 自定义 Confirm（替代 confirm()，兼容 iOS PWA 全屏）===== */
+    let _confirmCb = null;
+    function confirmAction(msg, cb) {
+      document.getElementById('confirmMsg').textContent = msg;
+      _confirmCb = cb;
+      document.getElementById('confirmBackdrop').classList.add('show');
+      document.getElementById('confirmOkBtn').onclick = () => { closeConfirm(); cb(); };
+    }
+    function closeConfirm(e) {
+      if (e && e.target.id !== 'confirmBackdrop') return;
+      document.getElementById('confirmBackdrop').classList.remove('show');
+    }
+
+    /* ===== 主题 ===== */
+    function applyTheme() {
+      const theme = state.settings.theme || 'light';
+      document.body.dataset.theme = theme;
+      document.getElementById('themeBtn').textContent = theme === 'dark' ? '切换浅色' : '切换深色';
+      // 同步 theme-color meta
+      document.getElementById('themeColor').content = theme === 'dark' ? '#10131a' : '#f6f7fb';
+    }
+    function toggleTheme() {
+      state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark';
+      saveState(); applyTheme(); drawCharts();
+    }
+
+    /* ===== 路由 ===== */
+    function switchTab(tab) {
+      document.querySelectorAll('.section').forEach(s => s.classList.toggle('active', s.id === tab));
+      document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      renderAll();
+    }
+
+    /* ===== 表单初始化 ===== */
+    function initForms() {
+      document.getElementById('date').value = todayISO();
+      document.getElementById('filterMonth').value = monthISO();
+      fillCategorySelects();
+      initDesireScore();
+      document.getElementById('type').addEventListener('change', fillCategorySelects);
+      document.getElementById('reviewNote').value = state.reviewNote || '';
+      document.getElementById('monthlyBudget').value = state.settings.monthlyBudget || '';
+      document.getElementById('cooldownAmount').value = state.settings.cooldownAmount || '';
+      const q = quotes[Math.floor(Math.random() * quotes.length)];
+      document.getElementById('dailyQuote').innerHTML = `${q[0]}<small>${q[1]}</small>`;
+    }
+    function fillCategorySelects() {
+      const type = document.getElementById('type')?.value || 'expense';
+      const cats = type === 'income' ? INCOME_CATEGORIES : DEFAULT_CATEGORIES;
+      const catEl = document.getElementById('category');
+      if (catEl) catEl.innerHTML = cats.map(c => `<option>${c}</option>`).join('');
+      const desireCat = document.getElementById('desireCategory');
+      if (desireCat) desireCat.innerHTML = DEFAULT_CATEGORIES.map(c => `<option>${c}</option>`).join('');
+    }
+    function initDesireScore() {
+      const wrap = document.getElementById('desireScoreButtons'); wrap.innerHTML = '';
+      [1,2,3,4,5].forEach(n => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'score-btn' + (n === desireScore ? ' active' : ''); b.textContent = n;
+        b.onclick = () => { desireScore = n; document.getElementById('desireScoreText').textContent = n; initDesireScore(); };
+        wrap.appendChild(b);
+      });
+    }
+
+    /* ===== 交易 CRUD ===== */
+    function saveTransaction() {
+      const editId = document.getElementById('editId').value;
+      const amount = Number(document.getElementById('amount').value);
+      const date = document.getElementById('date').value;
+      if (!amount || amount <= 0 || !date) { toast('请填写有效金额和日期'); return; }
+      const tx = {
+        id: editId || uid(),
+        type: document.getElementById('type').value,
+        amount,
+        date,
+        category: document.getElementById('category').value,
+        method: document.getElementById('method').value,
+        necessity: document.getElementById('necessity').value,
+        mood: document.getElementById('mood').value,
+        goalImpact: document.getElementById('goalImpact').value,
+        pause: document.getElementById('pause').value,
+        note: document.getElementById('note').value.trim()
+      };
+      if (editId) {
+        state.transactions = state.transactions.map(x => x.id === editId ? tx : x);
+        toast('已更新这笔记录');
+      } else {
+        state.transactions.unshift(tx);
+        const threshold = Number(state.settings.cooldownAmount || 0);
+        if (tx.type === 'expense' && tx.amount >= threshold && ['impulse','waste'].includes(tx.necessity)) {
+          toast('这笔像冲动消费，建议下次先放冷静区');
+        } else toast('已保存');
+      }
+      saveState();
+      // 重置表单
+      ['amount','note'].forEach(id => document.getElementById(id).value = '');
+      document.getElementById('date').value = todayISO();
+      document.getElementById('editId').value = '';
+      document.getElementById('submitBtn').textContent = '保存这笔记录';
+      document.getElementById('necessity').value = 'necessary';
+      fillCategorySelects();
+      renderAll();
+    }
+    function editTransaction(id) {
+      const tx = state.transactions.find(x => x.id === id); if (!tx) return;
+      switchTab('add');
+      document.getElementById('editId').value = tx.id;
+      document.getElementById('type').value = tx.type; fillCategorySelects();
+      ['amount','date','category','method','necessity','mood','goalImpact','pause','note'].forEach(k => document.getElementById(k).value = tx[k] ?? '');
+      document.getElementById('submitBtn').textContent = '更新这笔记录';
+    }
+    function deleteTransaction(id) {
+      confirmAction('确定删除这笔流水吗？', () => {
+        state.transactions = state.transactions.filter(x => x.id !== id);
+        saveState(); renderAll(); toast('已删除');
+      });
+    }
+
+    /* ===== 预算 ===== */
+    function saveBudget() {
+      state.settings.monthlyBudget = Number(document.getElementById('monthlyBudget').value || 0);
+      state.settings.cooldownAmount = Number(document.getElementById('cooldownAmount').value || 0);
+      saveState(); renderAll(); toast('预算已保存');
+    }
+    function resetCategoryBudgets() {
+      state.settings.categoryBudgets = {}; saveState(); renderAll();
+    }
+    function updateCategoryBudget(cat, val) {
+      state.settings.categoryBudgets[cat] = Number(val || 0); saveState(); renderAll(false);
+    }
+
+    /* ===== 欲望冷静 ===== */
+    function saveDesire() {
+      const editId = document.getElementById('desireEditId').value;
+      const name = document.getElementById('desireName').value.trim();
+      const price = Number(document.getElementById('desirePrice').value);
+      if (!name || !price) { toast('请填写名称和价格'); return; }
+      const now = new Date();
+      const days = Number(document.getElementById('desireDays').value || 3);
+      const item = {
+        id: editId || uid(), name, price,
+        category: document.getElementById('desireCategory').value,
+        reason: document.getElementById('desireReason').value.trim(),
+        score: desireScore,
+        createdAt: editId ? (state.desires.find(d => d.id === editId)?.createdAt || now.toISOString()) : now.toISOString(),
+        unlockAt: new Date(now.getTime() + days * 86400000).toISOString(),
+        status: 'cooling'
+      };
+      if (editId) state.desires = state.desires.map(d => d.id === editId ? item : d);
+      else state.desires.unshift(item);
+      saveState();
+      ['desireName','desirePrice','desireReason'].forEach(id => document.getElementById(id).value = '');
+      document.getElementById('desireDays').value = 3;
+      document.getElementById('desireEditId').value = '';
+      desireScore = 3; initDesireScore();
+      renderAll(); toast('已放入冷静区');
+    }
+    function editDesire(id) {
+      const d = state.desires.find(x => x.id === id); if (!d) return;
+      document.getElementById('desireEditId').value = d.id;
+      document.getElementById('desireName').value = d.name;
+      document.getElementById('desirePrice').value = d.price;
+      document.getElementById('desireCategory').value = d.category;
+      document.getElementById('desireReason').value = d.reason || '';
+      desireScore = d.score || 3; initDesireScore();
+      const diff = Math.ceil((new Date(d.unlockAt) - new Date()) / 86400000);
+      document.getElementById('desireDays').value = Math.max(1, diff);
+      switchTab('desire');
+    }
+    function deleteDesire(id) {
+      confirmAction('确定移除这条欲望记录吗？', () => {
+        state.desires = state.desires.filter(d => d.id !== id);
+        saveState(); renderAll(); toast('已移除');
+      });
+    }
+    function cancelDesire(id) {
+      const d = state.desires.find(x => x.id === id); if (!d) return;
+      d.status = 'cancelled'; d.cancelledAt = new Date().toISOString();
+      saveState(); renderAll(); toast('已克制，漂亮！');
+    }
+    function buyDesire(id) {
+      const d = state.desires.find(x => x.id === id); if (!d) return;
+      state.transactions.unshift({ id:uid(), type:'expense', amount:d.price, date:todayISO(), category:d.category, method:'其他', necessity:'useful', mood:'平静', goalImpact:'neutral', pause:'yes', note:'来自欲望冷静区：' + d.name });
+      d.status = 'bought'; d.boughtAt = new Date().toISOString();
+      saveState(); renderAll(); toast('已转为支出记录');
+    }
+
+    /* ===== 数据导出（iOS 兼容）===== */
+    function exportJSON() {
+      const content = JSON.stringify(state, null, 2);
+      const filename = `克制账本备份_${todayISO()}.json`;
+      iosCompatDownload(content, filename, 'application/json');
+    }
+    function exportCSV() {
+      const header = ['日期','类型','金额','类别','支付方式','必要程度','心情','目标影响','是否停顿','备注'];
+      const rows = state.transactions.map(t => [t.date, t.type==='income'?'收入':'支出', t.amount, t.category, t.method, necessityText(t.necessity), t.mood, t.goalImpact, t.pause==='yes'?'是':'否', t.note]);
+      const csv = [header,...rows].map(r => r.map(x => '"' + String(x ?? '').replace(/"/g,'""') + '"').join(',')).join('\n');
+      iosCompatDownload('\ufeff' + csv, `克制账本流水_${todayISO()}.csv`, 'text/csv;charset=utf-8');
+    }
+    function iosCompatDownload(content, filename, type) {
+      try {
+        // 优先尝试标准方式
+        const blob = new Blob([content], {type});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = filename;
+        document.body.appendChild(a); a.click();
+        setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 100);
+      } catch(e) {
+        // iOS Safari 私人模式或旧版降级：用 data URI 新标签页打开
+        const dataUri = 'data:' + type + ';charset=utf-8,' + encodeURIComponent(content);
+        window.open(dataUri, '_blank');
+        toast('请在新页面长按 → 存储文件');
+      }
+    }
+    function importJSON(e) {
+      const file = e.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(reader.result);
+          if (!data.transactions || !data.settings) throw new Error('格式不对');
+          state = data; saveState(); applyTheme(); renderAll(); toast('导入成功');
+        } catch(err) { toast('导入失败：文件格式不正确'); }
+      };
+      reader.readAsText(file);
+    }
+    function clearAllData() {
+      try { localStorage.removeItem(STORAGE_KEY); } catch(e) {}
+      state = loadState(); applyTheme(); renderAll(); toast('已清空');
+    }
+
+    /* ===== 统计 ===== */
+    function getMonthTransactions() {
+      const m = document.getElementById('filterMonth')?.value || monthISO();
+      return state.transactions.filter(t => t.date && t.date.startsWith(m));
+    }
+    function sum(list, pred) { return list.filter(pred).reduce((a,b) => a + Number(b.amount || 0), 0); }
+    function currentMonthStats() {
+      const list = state.transactions.filter(t => t.date?.startsWith(monthISO()));
+      const expense = sum(list, t => t.type === 'expense');
+      const income = sum(list, t => t.type === 'income');
+      const impulse = sum(list, t => t.type === 'expense' && ['impulse','waste'].includes(t.necessity));
+      return { list, expense, income, impulse };
+    }
+
+    /* ===== 渲染 ===== */
+    function renderAll(redrawCharts = true) {
+      renderDashboard(); renderRecords(); renderBudgets(); renderDesires(); renderReview();
+      if (redrawCharts) drawCharts();
+    }
+    function renderDashboard() {
+      const s = currentMonthStats();
+      document.getElementById('monthExpense').textContent = yuan(s.expense);
+      document.getElementById('monthIncome').textContent = yuan(s.income);
+      const budget = Number(state.settings.monthlyBudget || 0);
+      const left = budget - s.expense;
+      const leftEl = document.getElementById('budgetLeft');
+      leftEl.textContent = yuan(left);
+      leftEl.className = 'stat-value ' + (left < 0 ? 'negative' : 'positive');
+      document.getElementById('budgetLeftFoot').textContent = budget ? `预算 ${yuan(budget)}，已使用 ${Math.round((s.expense/budget)*100||0)}%。` : '先到预算页设置月预算。';
+      document.getElementById('impulseRate').textContent = s.expense ? Math.round(s.impulse/s.expense*100) + '%' : '0%';
+      const day = new Date().getDate();
+      const dailyAvg = s.expense / day;
+      document.getElementById('monthExpenseFoot').textContent = `日均支出 ${yuan(dailyAvg)}。按当前节奏，本月预计 ${yuan(dailyAvg * daysInMonth(new Date()))}。`;
+      document.getElementById('chartMonthLabel').textContent = monthISO();
+      renderRecent(); renderAchievements(); renderQuickInsight(s, budget);
+    }
+    function renderQuickInsight(s, budget) {
+      let msg = '';
+      if (!s.list.length) msg = '先从今天开始记第一笔。不要追求完美，连续记录比一次性记全更重要。';
+      else if (budget && s.expense > budget) msg = `本月已经超出预算 ${yuan(s.expense-budget)}。建议暂停非必要消费 3 天，把想买的东西全部放进冷静区。`;
+      else if (s.expense && s.impulse/s.expense > .25) msg = `本月冲动/后悔消费偏高，占 ${Math.round(s.impulse/s.expense*100)}%。优先抓"情绪性消费"。`;
+      else if (budget) msg = `本月还剩 ${yuan(budget-s.expense)} 可用预算。继续保持：必要消费可以花，冲动消费先冷静。`;
+      else msg = '已经开始记录了。下一步建议设置月预算和冷静阈值。';
+      document.getElementById('quickInsight').textContent = msg;
+    }
+    function renderRecent() {
+      const box = document.getElementById('recentList');
+      const list = [...state.transactions].sort((a,b) => b.date.localeCompare(a.date)).slice(0,5);
+      box.innerHTML = list.length ? list.map(txHTML).join('') : '<div class="empty">还没有流水，先记一笔吧。</div>';
+    }
+    function renderAchievements() {
+      const box = document.getElementById('achievements');
+      const cancelled = state.desires.filter(d => d.status==='cancelled').reduce((a,b) => a + Number(b.price||0), 0);
+      const s = currentMonthStats();
+      const noWasteDays = uniqueDays(s.list.filter(t => t.type==='expense' && !['impulse','waste'].includes(t.necessity))).length;
+      const records = state.transactions.length;
+      const items = [
+        ['克制省下', yuan(cancelled), '冷静后放弃购买的金额。'],
+        ['认真记录', records + ' 笔', '你看见了钱的流向，才有机会改变它。'],
+        ['理性消费日', noWasteDays + ' 天', '本月有记录且没有标记为冲动/浪费的天数。']
+      ];
+      box.innerHTML = items.map(i => `<div class="item"><div class="item-main"><div class="item-title">${i[0]}</div><div class="item-meta">${i[2]}</div></div><div class="item-amount positive">${i[1]}</div></div>`).join('');
+    }
+    function txHTML(t) {
+      const cls = t.type === 'income' ? 'positive' : 'negative';
+      const sign = t.type === 'income' ? '+' : '-';
+      const tags = [necessityText(t.necessity), t.mood, t.pause==='no'?'未停顿':'已停顿'].filter(Boolean).map(x => `<span class="tag">${x}</span>`).join('');
+      return `<div class="item">
+        <div class="item-main"><div class="item-title">${escapeHTML(t.category)} ${tags}</div><div class="item-meta">${t.date} · ${escapeHTML(t.method||'')}${t.note?' · '+escapeHTML(t.note):''}</div></div>
+        <div class="item-actions"><div class="item-amount ${cls}">${sign}${yuan(t.amount)}</div><button class="icon-btn" onclick="editTransaction('${t.id}')">编辑</button><button class="icon-btn" onclick="deleteTransaction('${t.id}')">删除</button></div>
+      </div>`;
+    }
+    function necessityText(v) { return ({necessary:'必要',useful:'有用',impulse:'冲动',waste:'后悔'})[v]||v; }
+    function renderRecords() {
+      const box = document.getElementById('recordList');
+      const m = document.getElementById('filterMonth')?.value || monthISO();
+      const type = document.getElementById('filterType')?.value || 'all';
+      const text = (document.getElementById('filterText')?.value||'').trim().toLowerCase();
+      let list = state.transactions.filter(t => !m || t.date?.startsWith(m));
+      if (type !== 'all') list = list.filter(t => t.type === type);
+      if (text) list = list.filter(t => JSON.stringify(t).toLowerCase().includes(text));
+      list.sort((a,b) => b.date.localeCompare(a.date));
+      box.innerHTML = list.length ? list.map(txHTML).join('') : '<div class="empty">没有匹配的流水。</div>';
+    }
+    function renderBudgets() {
+      document.getElementById('monthlyBudget').value = state.settings.monthlyBudget || '';
+      document.getElementById('cooldownAmount').value = state.settings.cooldownAmount || '';
+      const box = document.getElementById('categoryBudgetEditor');
+      const s = currentMonthStats();
+      const byCat = categorySums(s.list.filter(t => t.type==='expense'));
+      box.innerHTML = DEFAULT_CATEGORIES.map(cat => {
+        const spent = byCat[cat]||0;
+        const budget = Number(state.settings.categoryBudgets?.[cat]||0);
+        const pct = budget ? clamp(spent/budget*100, 0, 130) : 0;
+        const barClass = pct > 100 ? 'danger' : pct > 80 ? 'warn' : '';
+        return `<div class="item" style="display:block">
+          <div class="budget-row"><div><strong>${cat}</strong><br><span>已花 ${yuan(spent)}${budget?' / 预算 '+yuan(budget):' · 未设预算'}</span></div><input style="max-width:140px;font-size:16px" type="number" min="0" placeholder="预算" value="${budget||''}" onchange="updateCategoryBudget('${cat}', this.value)" /></div>
+          <div class="progress"><div class="bar ${barClass}" style="width:${Math.min(pct,100)}%"></div></div>
+        </div>`;
+      }).join('');
+      renderCalendar();
+    }
+    function renderCalendar() {
+      const box = document.getElementById('calendar');
+      const m = monthISO();
+      document.getElementById('calendarTitle').textContent = m;
+      const [y, mon] = m.split('-').map(Number);
+      const days = new Date(y, mon, 0).getDate();
+      const first = new Date(y, mon-1, 1).getDay();
+      const daily = {};
+      state.transactions.filter(t => t.type==='expense' && t.date?.startsWith(m)).forEach(t => {
+        const d = Number(t.date.slice(8,10)); daily[d] = (daily[d]||0) + Number(t.amount||0);
+      });
+      let html = ['日','一','二','三','四','五','六'].map(w => `<div class="muted" style="text-align:center;font-weight:800">${w}</div>`).join('');
+      for (let i=0; i<first; i++) html += '<div></div>';
+      const today = new Date();
+      for (let d=1; d<=days; d++) {
+        const isToday = today.getFullYear()===y && today.getMonth()===mon-1 && today.getDate()===d;
+        const money = daily[d]||0;
+        html += `<div class="day ${isToday?'today':''}"><strong>${d}</strong><div class="money ${money?'negative':'muted'}">${money?yuan(money):'—'}</div></div>`;
+      }
+      box.innerHTML = html;
+    }
+    function renderDesires() {
+      const box = document.getElementById('desireList');
+      const list = [...state.desires].sort((a,b) => new Date(b.createdAt) - new Date(a.createdAt));
+      document.getElementById('desireCount').textContent = `${list.filter(d=>d.status==='cooling').length} 个念头`;
+      if (!list.length) { box.innerHTML = '<div class="empty">还没有冷静中的欲望。下次想冲动消费时，把它先丢到这里。</div>'; return; }
+      box.innerHTML = list.map(d => {
+        const now = new Date(); const unlock = new Date(d.unlockAt);
+        const leftMs = unlock - now;
+        const leftText = leftMs > 0 ? `还需冷静 ${Math.ceil(leftMs/86400000)} 天` : '冷静期已结束';
+        const statusText = d.status==='cancelled'?'已放弃':d.status==='bought'?'已购买':leftText;
+        const statusCls = d.status==='cancelled'?'positive':d.status==='bought'?'negative':leftMs>0?'warn':'positive';
+        const canBuy = d.status==='cooling' && leftMs<=0;
+        return `<div class="item">
+          <div class="item-main"><div class="item-title">${escapeHTML(d.name)} <span class="tag">欲望 ${d.score}/5</span><span class="tag">${escapeHTML(d.category)}</span></div><div class="item-meta">${escapeHTML(d.reason||'没有写原因')} · 创建于 ${new Date(d.createdAt).toLocaleDateString('zh-CN')}</div></div>
+          <div class="item-actions"><div><div class="item-amount ${statusCls}">${yuan(d.price)}</div><div class="item-meta" style="text-align:right">${statusText}</div></div>
+          ${d.status==='cooling'?`<button class="icon-btn" onclick="cancelDesire('${d.id}')">放弃</button><button class="icon-btn" onclick="editDesire('${d.id}')">编辑</button>${canBuy?`<button class="icon-btn" onclick="buyDesire('${d.id}')">转支出</button>`:''}`:''}
+          <button class="icon-btn" onclick="deleteDesire('${d.id}')">删除</button></div>
+        </div>`;
+      }).join('');
+    }
+    function renderReview() {
+      const s = currentMonthStats();
+      const byCat = categorySums(s.list.filter(t => t.type==='expense'));
+      const top = Object.entries(byCat).sort((a,b)=>b[1]-a[1])[0];
+      const wasteList = s.list.filter(t => t.type==='expense' && ['impulse','waste'].includes(t.necessity));
+      const topMood = topValue(wasteList.map(t=>t.mood));
+      let text = '';
+      if (!s.list.length) text = '本月还没有足够记录。先记 7 天，复盘才会有意义。';
+      else text = `本月支出 ${yuan(s.expense)}。${top?`最大支出类别是「${top[0]}」：${yuan(top[1])}。`:''}${wasteList.length?`冲动/后悔消费 ${wasteList.length} 笔，共 ${yuan(sum(wasteList,()=>true))}。最常见触发情绪是「${topMood||'未记录'}」。`:'暂时没有标记为冲动或后悔的消费，保持。'}`;
+      document.getElementById('reviewText').textContent = text;
+      const missions = generateMissions(s, top, wasteList);
+      document.getElementById('missions').innerHTML = missions.map(m => `<div class="item"><div class="item-main"><div class="item-title">${m[0]}</div><div class="item-meta">${m[1]}</div></div></div>`).join('');
+    }
+    function generateMissions(s, top, wasteList) {
+      const arr = [];
+      if (wasteList.length) arr.push(['冲动消费冷却 72 小时','接下来三天，所有非必要消费先进入欲望冷静区。']);
+      if (top) arr.push([`压低「${top[0]}」支出`,`本周只优化最大类别，不要同时改太多习惯。`]);
+      arr.push(['每天 30 秒记账','不要求完美分类，只要求当天记录，不让消费变成黑箱。']);
+      arr.push(['设置一个奖励但不超预算','克制不是折磨。达成一周目标后，允许一笔小额、主动选择的奖励。']);
+      return arr.slice(0,4);
+    }
+    function saveReviewNote() { state.reviewNote = document.getElementById('reviewNote').value; saveState(); }
+
+    /* ===== 图表 ===== */
+    function drawCharts() { drawDailyChart(); drawCategoryChart(); }
+    function drawDailyChart() {
+      const canvas = document.getElementById('dailyChart'); if (!canvas) return;
+      setupCanvas(canvas); const ctx = canvas.getContext('2d'); const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0,0,w,h);
+      const m = monthISO(); const [y, mon] = m.split('-').map(Number); const days = new Date(y,mon,0).getDate();
+      const daily = Array(days).fill(0);
+      state.transactions.filter(t => t.type==='expense' && t.date?.startsWith(m)).forEach(t => daily[Number(t.date.slice(8,10))-1] += Number(t.amount||0));
+      const max = Math.max(...daily, 1); const pad = 34; const base = h-pad; const bw = (w-pad*2)/days*.72; const gap = (w-pad*2)/days;
+      ctx.strokeStyle = getCSS('--line'); ctx.lineWidth = 1;
+      for (let i=0;i<4;i++) { const yline = pad+(base-pad)*i/3; ctx.beginPath(); ctx.moveTo(pad,yline); ctx.lineTo(w-pad,yline); ctx.stroke(); }
+      ctx.fillStyle = getCSS('--primary');
+      daily.forEach((v,i) => { const bh=v/max*(base-pad); const x=pad+i*gap+gap*.14; const yy=base-bh; roundRect(ctx,x,yy,bw,Math.max(2,bh),5); ctx.fill(); });
+      ctx.fillStyle = getCSS('--muted'); ctx.font = `${12*devicePixelRatio}px sans-serif`; ctx.textAlign='center';
+      [1,Math.ceil(days/2),days].forEach(d => ctx.fillText(String(d), pad+(d-1)*gap+gap/2, h-8*devicePixelRatio));
+      if (max===1 && daily.every(x=>x===0)) drawEmptyCanvas(ctx,w,h,'本月还没有支出数据');
+    }
+    function drawCategoryChart() {
+      const canvas = document.getElementById('categoryChart'); if (!canvas) return;
+      setupCanvas(canvas); const ctx = canvas.getContext('2d'); const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0,0,w,h);
+      const s = currentMonthStats(); const data = Object.entries(categorySums(s.list.filter(t => t.type==='expense'))).sort((a,b)=>b[1]-a[1]).slice(0,6);
+      if (!data.length) { drawEmptyCanvas(ctx,w,h,'暂无类别数据'); return; }
+      const total = data.reduce((a,b)=>a+b[1],0); const cx=w/2, cy=h*.42, r=Math.min(w,h)*.25; let start=-Math.PI/2;
+      const colors = [getCSS('--primary'),getCSS('--success'),getCSS('--warning'),getCSS('--danger'),getCSS('--purple'),getCSS('--muted')];
+      data.forEach((d,i)=>{ const ang=d[1]/total*Math.PI*2; ctx.beginPath(); ctx.moveTo(cx,cy); ctx.arc(cx,cy,r,start,start+ang); ctx.closePath(); ctx.fillStyle=colors[i%colors.length]; ctx.fill(); start+=ang; });
+      ctx.fillStyle=getCSS('--panel-solid'); ctx.beginPath(); ctx.arc(cx,cy,r*.55,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle=getCSS('--text'); ctx.font=`bold ${18*devicePixelRatio}px sans-serif`; ctx.textAlign='center'; ctx.fillText(yuan(total),cx,cy+6*devicePixelRatio);
+      ctx.font=`${12*devicePixelRatio}px sans-serif`; ctx.textAlign='left';
+      data.forEach((d,i)=>{ const x=18*devicePixelRatio+(i%2)*(w/2); const yy=h*.75+Math.floor(i/2)*24*devicePixelRatio; ctx.fillStyle=colors[i%colors.length]; ctx.fillRect(x,yy-10*devicePixelRatio,10*devicePixelRatio,10*devicePixelRatio); ctx.fillStyle=getCSS('--muted'); ctx.fillText(`${d[0]} ${Math.round(d[1]/total*100)}%`,x+16*devicePixelRatio,yy); });
+    }
+    function setupCanvas(canvas) { const rect=canvas.getBoundingClientRect(); canvas.width=Math.max(1,rect.width*devicePixelRatio); canvas.height=Math.max(1,rect.height*devicePixelRatio); }
+    function roundRect(ctx,x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+    function drawEmptyCanvas(ctx,w,h,text){ ctx.fillStyle=getCSS('--muted'); ctx.font=`${14*devicePixelRatio}px sans-serif`; ctx.textAlign='center'; ctx.fillText(text,w/2,h/2); }
+    function getCSS(name){ return getComputedStyle(document.body).getPropertyValue(name).trim(); }
+
+    /* ===== 辅助 ===== */
+    function categorySums(list) { return list.reduce((acc,t)=>{ acc[t.category]=(acc[t.category]||0)+Number(t.amount||0); return acc; }, {}); }
+    function uniqueDays(list) { return [...new Set(list.map(t=>t.date))]; }
+    function daysInMonth(d) { return new Date(d.getFullYear(), d.getMonth()+1, 0).getDate(); }
+    function topValue(arr) { const m={}; arr.forEach(x=>m[x]=(m[x]||0)+1); return Object.entries(m).sort((a,b)=>b[1]-a[1])[0]?.[0]; }
+    function escapeHTML(str) { return String(str??'').replace(/[&<>'"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c])); }
+    function closeModal(e) { if (e.target.id==='modal') document.getElementById('modal').classList.remove('show'); }
+
+    window.addEventListener('resize', () => drawCharts());
+
+    applyTheme(); initForms(); renderAll();
+  </script>
+
+  <!-- ===== Service Worker（离线缓存）===== -->
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      // 内联 SW，避免需要单独的 sw.js 文件
+      const swCode = `
+        const CACHE = 'kzzb-v2';
+        self.addEventListener('install', e => {
+          e.waitUntil(caches.open(CACHE).then(c => c.addAll([self.location.pathname])));
+          self.skipWaiting();
+        });
+        self.addEventListener('activate', e => {
+          e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))));
+          self.clients.claim();
+        });
+        self.addEventListener('fetch', e => {
+          if (e.request.method !== 'GET') return;
+          e.respondWith(caches.match(e.request).then(r => r || fetch(e.request).then(res => {
+            const clone = res.clone();
+            caches.open(CACHE).then(c => c.put(e.request, clone));
+            return res;
+          }).catch(() => caches.match(self.location.pathname))));
+        });
+      `;
+      const blob = new Blob([swCode], {type: 'application/javascript'});
+      const swUrl = URL.createObjectURL(blob);
+      navigator.serviceWorker.register(swUrl).catch(() => {});
+    }
+  </script>
+
+</body>
+</html>
